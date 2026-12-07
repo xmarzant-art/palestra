@@ -6,7 +6,7 @@
 
 export const SUPABASE_CONFIG = {
   // Esempio: 'https://abcdefghijklmno.supabase.co'
-  url: 'https://eecmwhtgfpndfsfucxmi.supabase.co/rest/v1/',
+  url: 'https://eecmwhtgfpndfsfucxmi.supabase.co',
 
   // La chiave pubblica "anon" / "publishable" (sicura lato client grazie a RLS)
   anonKey: 'sb_publishable_dYWJEpTNYukpq-9Wgab1cQ_JtInWTKr',
