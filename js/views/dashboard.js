@@ -3,6 +3,7 @@
    ========================================================= */
 
 import { store } from '../store.js';
+import { restTimer } from '../timer.js';
 import {
   DAYS_IT,
   escHtml,
@@ -253,9 +254,30 @@ export function renderDashboard(container, app) {
           <span class="small" style="font-weight:700">Vibrazione fine recupero</span>
           <input id="vib-toggle" type="checkbox" ${settings.vibrationEnabled !== false ? 'checked' : ''} style="width:20px;height:20px;accent-color:var(--primary)" />
         </div>
+        <div class="form-group" style="flex-direction:row;align-items:center;justify-content:space-between;background:var(--surface);padding:12px;border-radius:12px;gap:8px">
+          <div>
+            <div class="small" style="font-weight:700">Notifiche e timer su schermo bloccato</div>
+            <div class="xs muted">Stato: ${restTimer.getNotificationPermission() === 'granted' ? 'Attive' : (restTimer.getNotificationPermission() === 'denied' ? 'Bloccate dal browser' : 'Non ancora autorizzate')}</div>
+          </div>
+          <button type="button" id="dash-req-notif" class="btn btn-primary btn-sm">
+            ${restTimer.getNotificationPermission() === 'granted' ? '✓ Attive' : '🔔 Attiva'}
+          </button>
+        </div>
       `,
       footerHtml: `<button id="save-goal-btn" class="btn btn-primary btn-block">Salva preferenze</button>`,
       onMount: ({ bodyEl, footerEl, close }) => {
+        bodyEl.querySelector('#dash-req-notif').addEventListener('click', async () => {
+          const res = await restTimer.requestNotificationPermission();
+          if (res === 'granted') {
+            store.updateSettings({ notificationsEnabled: true });
+            showToast('Notifiche timer attivate!');
+            bodyEl.querySelector('#dash-req-notif').textContent = '✓ Attive';
+          } else if (res === 'denied') {
+            showToast('Notifiche bloccate nelle impostazioni del browser.', 'warning', 3500);
+          } else {
+            showToast('Notifiche non supportate su questo browser.', 'warning');
+          }
+        });
         footerEl.querySelector('#save-goal-btn').addEventListener('click', () => {
           const val = Math.min(7, Math.max(1, parseInt(bodyEl.querySelector('#goal-days-input').value, 10) || 4));
           const rest = Math.min(600, Math.max(15, parseInt(bodyEl.querySelector('#default-rest-input').value, 10) || 90));

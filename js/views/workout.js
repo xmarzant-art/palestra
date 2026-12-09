@@ -152,6 +152,13 @@ export function renderWorkout(container, app) {
             <button id="wk-timer-plus" class="timer-btn">+15s</button>
             <button id="wk-timer-skip" class="timer-btn">Salta</button>
           </div>
+          ${restTimer.getNotificationPermission() === 'default' ? `
+            <button id="wk-enable-notif" class="btn btn-secondary btn-sm btn-block" style="margin-top:2px;font-size:12px">
+              🔔 Attiva notifiche e timer a schermo spento
+            </button>
+          ` : restTimer.getNotificationPermission() === 'granted' ? `
+            <div class="xs" style="color:var(--primary-bright);text-align:center">🔔 Notifica e schermo bloccato attivi</div>
+          ` : ''}
         </div>
 
         <!-- Superset Context Banner -->
@@ -390,6 +397,19 @@ export function renderWorkout(container, app) {
     else restTimer.pause();
   });
   container.querySelector('#wk-timer-skip')?.addEventListener('click', () => restTimer.skip());
+  container.querySelector('#wk-enable-notif')?.addEventListener('click', async () => {
+    const res = await restTimer.requestNotificationPermission();
+    if (res === 'granted') {
+      store.updateSettings({ notificationsEnabled: true });
+      showToast('Notifiche timer attivate!');
+      // Re-schedule current running timer in SW immediately
+      const snap = restTimer.getSnapshot();
+      if (snap.running) restTimer.start(snap.remainingSec, ex.exerciseName);
+    } else if (res === 'denied') {
+      showToast('Notifiche bloccate dal browser: attivale dalle impostazioni del sito.', 'warning', 4000);
+    }
+    renderWorkout(container, app);
+  });
   container.querySelector('#wk-timer-next')?.addEventListener('click', () => {
     restTimer.skip();
     if (nextPendingIdx === -1 && wk.currentExerciseIndex < wk.exercises.length - 1) {
@@ -429,14 +449,14 @@ export function renderWorkout(container, app) {
         }
         // Completed last exercise in superset round -> start rest & jump back to first peer if pending
         if (store.state.settings.autoStartTimer !== false && ex.restSec > 0) {
-          restTimer.start(ex.restSec);
+          restTimer.start(ex.restSec, ex.exerciseName);
         }
         if (isLastInGroup && peerHasPending) {
           wk.currentExerciseIndex = nextPeer.idx;
           store.saveActiveWorkoutSync();
         }
       } else if (store.state.settings.autoStartTimer !== false && ex.restSec > 0) {
-        restTimer.start(ex.restSec);
+        restTimer.start(ex.restSec, ex.exerciseName);
       }
     }
     renderWorkout(container, app);
@@ -545,7 +565,7 @@ export function renderWorkout(container, app) {
   });
 
   container.querySelector('#wk-start-rest')?.addEventListener('click', () => {
-    restTimer.start(ex.restSec || 90);
+    restTimer.start(ex.restSec || 90, ex.exerciseName);
   });
 
   container.querySelector('#wk-add-set')?.addEventListener('click', () => {
