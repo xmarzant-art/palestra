@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ironlog-gym-v5';
+const CACHE_NAME = 'ironlog-gym-v6';
 const ASSETS = [
   './',
   './index.html',
@@ -54,5 +54,99 @@ self.addEventListener('fetch', (event) => {
         return response;
       })
       .catch(() => caches.match(event.request))
+  );
+});
+
+/* =========================================================
+   Background Rest Timer Notifications (Lock Screen + Alert)
+   ========================================================= */
+let scheduledTimerId = null;
+
+async function closeRestNotifications() {
+  try {
+    const list = await self.registration.getNotifications({ tag: 'ironlog-rest-timer' });
+    for (const n of list) n.close();
+  } catch (_) {}
+}
+
+async function showRestFinishedNotification(exerciseName = '') {
+  try {
+    await self.registration.showNotification('⏱ Recupero terminato!', {
+      body: exerciseName
+        ? `Pronto per la prossima serie di ${exerciseName}`
+        : 'Pronto per la prossima serie!',
+      icon: './icons/icon-192.png',
+      badge: './icons/icon-192.png',
+      tag: 'ironlog-rest-timer',
+      renotify: true,
+      vibrate: [250, 100, 250, 100, 350],
+      requireInteraction: false,
+      silent: false
+    });
+  } catch (_) {}
+}
+
+self.addEventListener('message', (event) => {
+  const data = event.data || {};
+
+  if (data.type === 'CANCEL_REST_TIMER') {
+    if (scheduledTimerId) {
+      clearTimeout(scheduledTimerId);
+      scheduledTimerId = null;
+    }
+    event.waitUntil(closeRestNotifications());
+    return;
+  }
+
+  if (data.type === 'SCHEDULE_REST_TIMER') {
+    if (scheduledTimerId) {
+      clearTimeout(scheduledTimerId);
+      scheduledTimerId = null;
+    }
+    const endTs = Number(data.endTimestamp) || 0;
+    const delay = Math.max(0, endTs - Date.now());
+    const exName = data.exerciseName || '';
+    const endTimeStr = data.endTimeStr || '';
+
+    // Show silent ongoing notification on lock screen so user sees end time even with phone locked
+    if (delay > 2000) {
+      event.waitUntil(
+        self.registration.showNotification(`⏱ Recupero in corso`, {
+          body: `${exName ? `${exName} • ` : ''}Fine recupero alle ${endTimeStr}`,
+          icon: './icons/icon-192.png',
+          badge: './icons/icon-192.png',
+          tag: 'ironlog-rest-timer',
+          silent: true,
+          ongoing: true,
+          renotify: false
+        }).catch(() => {})
+      );
+    }
+
+    scheduledTimerId = setTimeout(() => {
+      scheduledTimerId = null;
+      showRestFinishedNotification(exName);
+    }, delay);
+    return;
+  }
+
+  if (data.type === 'SHOW_REST_FINISHED') {
+    if (scheduledTimerId) {
+      clearTimeout(scheduledTimerId);
+      scheduledTimerId = null;
+    }
+    event.waitUntil(showRestFinishedNotification(data.exerciseName || ''));
+  }
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientsList) => {
+      for (const client of clientsList) {
+        if ('focus' in client) return client.focus();
+      }
+      if (self.clients.openWindow) return self.clients.openWindow('./index.html');
+    })
   );
 });
